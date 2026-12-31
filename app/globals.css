@@ -1,12 +1,13 @@
-/* Colours are the ones Ink publishes in its own UI kit, plus two steps between them. */
+/* Ink's own purple and paper on a near-black version of its ink. */
 :root {
-  --paper: #f4f3f9;
-  --ink: #160f1f;
+  color-scheme: dark;
+  --paper: #120b1c;
+  --ink: #f4f3f9;
   --purple: #7132f5;
-  --muted: #5c479d;
-  --wash: #e3dcfb;
-  --white: #fff;
-  --error: #b3244d;
+  --muted: #b3a5e2;
+  --wash: #2b1e47;
+  --field: #1c1230;
+  --error: #ff86a3;
 }
 * { box-sizing: border-box; margin: 0; }
 body {
@@ -45,7 +46,7 @@ label { display: block; font-weight: 700; margin-bottom: 0.5rem; }
 .field { display: flex; gap: 0.5rem; }
 input {
   flex: 1; min-width: 0; height: 3.5rem; padding: 0 1.125rem; font: inherit; color: inherit;
-  background: var(--white); border: 2px solid var(--ink); border-radius: 0.75rem;
+  background: var(--field); border: 2px solid var(--muted); border-radius: 0.75rem;
 }
 input::placeholder { color: var(--muted); opacity: 1; }
 input[aria-invalid='true'] { border-color: var(--error); }
@@ -55,10 +56,10 @@ button, a.secondary {
   height: 3.5rem; padding: 0 1.375rem; border: 0; border-radius: 0.75rem; cursor: pointer; white-space: nowrap;
   font: 700 1rem/1 var(--jakarta), sans-serif; display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
 }
-.primary { background: var(--purple); color: var(--white); }
-.primary:hover { background: #5b2bd0; }
+.primary { background: var(--purple); color: #fff; }
+.primary:hover { background: #8450ff; }
 .secondary { background: var(--wash); color: var(--ink); }
-.secondary:hover { background: #d3c8f8; }
+.secondary:hover { background: #3b2a61; }
 button:disabled { cursor: progress; opacity: 0.75; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
@@ -76,7 +77,7 @@ h2 { font: 400 clamp(1.9rem, 3.6vw, 3rem)/1.14 var(--dela), sans-serif; letter-s
 .calendar { display: block; width: 100%; min-width: 52rem; }
 .calendar text { font-size: 13px; font-weight: 600; fill: var(--muted); }
 .wet-day { fill: currentColor; }
-.dry-day { fill: #cfc6ec; }
+.dry-day { fill: #43335f; }
 dl { margin-top: 2rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.25rem 2rem; }
 dt { color: var(--muted); font-weight: 600; }
 dd b { display: block; font-size: clamp(1.5rem, 2.2vw, 2rem); font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; }

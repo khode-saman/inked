@@ -71,7 +71,7 @@ export default function Checker({ initial }: { initial?: string }) {
   return (
     <main data-state={wallet ? 'result' : 'start'}>
       <div className="ink">
-        <Blot levels={levels} color={tier?.color ?? '#7132F5'} label={wallet && !loading ? `Ink blot with one arm for each of ${times(wallet.activeWeeks, 'active week')}` : undefined} />
+        <Blot levels={levels} color={tier?.glow ?? '#7C40FF'} label={wallet && !loading ? `Ink blot with one arm for each of ${times(wallet.activeWeeks, 'active week')}` : undefined} />
       </div>
       <div className="words" aria-live="polite" aria-busy={loading}>
         {wallet ? <Result w={wallet} /> : (
@@ -82,7 +82,7 @@ export default function Checker({ initial }: { initial?: string }) {
         )}
         {form}
       </div>
-      {wallet && wallet.txs > 0 && !wallet.isContract && <YearInInk key={wallet.address} w={wallet} color={tier?.color ?? '#7132F5'} />}
+      {wallet && wallet.txs > 0 && !wallet.isContract && <YearInInk key={wallet.address} w={wallet} color={tier?.glow ?? '#7C40FF'} />}
       <footer>
         Inked 2026 is an independent project. It isn’t run or endorsed by Ink or Kraken.
       </footer>
@@ -160,7 +160,7 @@ function Result({ w }: { w: WalletYear }) {
       <p className="who">{short(w.address)}</p>
       {tier ? (
         <>
-          <h1 className="tier" style={{ color: tier.color }}>{tier.name}</h1>
+          <h1 className="tier" style={{ color: tier.glow }}>{tier.name}</h1>
           <p className="lede"><strong>Top {topPercent(w.rank!, w.total!)}%</strong>, number {n(w.rank!)} of {n(w.total!)} wallets by transactions sent.</p>
           <Scale rank={w.rank!} total={w.total!} />
         </>
@@ -186,7 +186,7 @@ function Scale({ rank, total }: { rank: number; total: number }) {
       <div aria-hidden>
         {Array.from({ length: 100 }, (_, i) => {
           const top = (100 - i) * 10;
-          return <i key={i} data-me={i === mine || undefined} style={{ background: TIERS.find((t) => top <= t.max)!.color }} />;
+          return <i key={i} data-me={i === mine || undefined} style={{ background: TIERS.find((t) => top <= t.max)!.glow }} />;
         })}
         <b style={{ left: `${mine + 0.5}%`, translate: `${-mine}% 0` }}>This wallet</b>
       </div>

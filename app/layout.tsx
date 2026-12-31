@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   openGraph: { title, description, images: [{ url: '/api/card', width: 1200, height: 630 }] },
   twitter: { card: 'summary_large_image' },
 };
-export const viewport: Viewport = { themeColor: '#F4F3F9' };
+export const viewport: Viewport = { themeColor: '#120b1c' };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (

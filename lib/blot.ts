@@ -16,12 +16,13 @@ export const topPercent = (rank: number, total: number) => {
   return `${Math.floor(t / 10)}.${t % 10}`;
 };
 
+// color fills the share card; glow is the same tier on the dark page, brighter the higher it ranks.
 export const TIERS = [
-  { max: 10, name: 'Abyss', color: '#160F1F' },
-  { max: 50, name: 'Midnight', color: '#3A1C8C' },
-  { max: 200, name: 'Deep', color: '#5B2BD0' },
-  { max: 500, name: 'Tide', color: '#7132F5' },
-  { max: 1000, name: 'Shallows', color: '#9A78F8' },
+  { max: 10, name: 'Abyss', color: '#160F1F', glow: '#F4F3F9' },
+  { max: 50, name: 'Midnight', color: '#3A1C8C', glow: '#C3AEFF' },
+  { max: 200, name: 'Deep', color: '#5B2BD0', glow: '#9B70FF' },
+  { max: 500, name: 'Tide', color: '#7132F5', glow: '#7C40FF' },
+  { max: 1000, name: 'Shallows', color: '#9A78F8', glow: '#6A48C8' },
 ] as const;
 
 export const tierOf = (rank: number, total: number) => {
