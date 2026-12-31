@@ -22,7 +22,7 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
  * The blot, alive. Its arms sway, and once a second (Ink's block time) a drop runs down the
  * lowest arm, breaks off, squares up into a block and joins the chain.
  * Ink follows the pointer, a press splashes it, and dragging flings drops that find their way back.
- * Resting shape and colours follow lib/blot.ts, which draws the still version for the NFT.
+ * Resting shape and colours follow lib/blot.ts, which draws the still version for the card.
  */
 export default function Blot({ levels, color, label }: { levels: number[]; color: string; label?: string }) {
   const svg = useRef<SVGSVGElement>(null);

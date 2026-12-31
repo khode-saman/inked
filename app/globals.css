@@ -57,8 +57,8 @@ button, a.secondary {
 }
 .primary { background: var(--purple); color: var(--white); }
 .primary:hover { background: #5b2bd0; }
-.secondary, .picker button { background: var(--wash); color: var(--ink); }
-.secondary:hover, .picker button:hover { background: #d3c8f8; }
+.secondary { background: var(--wash); color: var(--ink); }
+.secondary:hover { background: #d3c8f8; }
 button:disabled { cursor: progress; opacity: 0.75; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
@@ -85,10 +85,7 @@ dd span { display: block; margin-top: 0.25rem; font-size: 0.9375rem; }
 .actions { margin-top: 1.5rem; display: grid; gap: 0.625rem; }
 .share { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .share > * { flex: 1; }
-.mint .primary { width: 100%; }
-.picker { display: grid; gap: 0.375rem; margin-top: 0.5rem; }
 .note { margin-top: 0.625rem; font-size: 0.9375rem; color: var(--muted); }
-.note a { color: var(--purple); font-weight: 700; }
 [data-state='result'] form { margin-top: 1.75rem; }
 
 footer { grid-area: 3 / 1 / 4 / 3; padding: 1rem 0 1.5rem; font-size: 0.875rem; color: var(--muted); }

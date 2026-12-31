@@ -5,7 +5,6 @@ import { TIERS, tierOf, topPercent, topTenths, weekLevels } from '@/lib/blot';
 import { dayDate, readYear, shade, cell, COLS, MONTHS } from '@/lib/year';
 import { SAMPLE, short } from '@/lib/site';
 import Blot from './Blot';
-import Mint from './Mint';
 
 const EMPTY = SAMPLE.map(() => 0);
 const n = (x: number) => x.toLocaleString('en-US');
@@ -172,7 +171,6 @@ function Result({ w }: { w: WalletYear }) {
         </>
       )}
       <div className="actions">
-        {tier && <Mint key={w.address} address={w.address} final={w.final} />}
         <Share w={w} tier={tier?.name} />
       </div>
       {tier && w.through && !w.final && <p className="note">Compared with all wallets up to {day(w.through * 1000, true)}. The final ranking comes after 31 December.</p>}

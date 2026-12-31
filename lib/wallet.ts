@@ -1,8 +1,8 @@
 import { createPublicClient, fallback, http, isAddress, getAddress, type Address } from 'viem';
 import { ink } from 'viem/chains';
-import { WEEKS, packDays, packLevels, rankOf } from './blot';
+import { WEEKS, rankOf } from './blot';
 import { hasNetwork, network } from './network';
-import { DAYS, median, readYear, shade } from './year';
+import { DAYS, median } from './year';
 
 const YEAR_START = Date.UTC(2026, 0, 1) / 1000;
 const YEAR_END = Date.UTC(2027, 0, 1) / 1000;
@@ -147,21 +147,5 @@ export async function walletYear(address: Address): Promise<WalletYear> {
     activeWeeksBeat: ranked && counted ? Math.min(99, Math.floor((fewer * 100) / counted)) : null,
     through: network.through,
     final: network.final,
-  };
-}
-
-/** What gets signed and minted. */
-export function statsFor(w: WalletYear) {
-  const y = readYear(w.days, w.since);
-  return {
-    levels: packLevels(w.weeks),
-    calendar: packDays(w.days.map((n) => shade(n, y.busiestDay.txs))),
-    txs: w.txs,
-    since: w.since!,
-    activeDays: y.activeDays,
-    streak: y.streak,
-    activeWeeks: w.activeWeeks,
-    rank: w.rank!,
-    total: w.total!,
   };
 }
