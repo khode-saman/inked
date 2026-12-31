@@ -24,7 +24,8 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
  * Ink follows the pointer, a press splashes it, and dragging flings drops that find their way back.
  * Resting shape and colours follow lib/blot.ts, which draws the still version for the card.
  */
-export default function Blot({ levels, color, label }: { levels: number[]; color: string; label?: string }) {
+type Core = { small: string; big: string; under: string; color: string };
+export default function Blot({ levels, color, label, core }: { levels: number[]; color: string; label?: string; core?: Core | null }) {
   const svg = useRef<SVGSVGElement>(null);
   const target = useRef(levels);
   target.current = levels;
@@ -285,6 +286,13 @@ export default function Blot({ levels, color, label }: { levels: number[]; color
             <rect className="drop" />
           </g>
         </g>
+        {core && (
+          <g className="core-text" style={{ fill: core.color }}>
+            <text y="-34" className="core-small">{core.small}</text>
+            <text y="19" className="core-big" style={{ fontSize: core.big.length > 4 ? 44 : 56 }}>{core.big}</text>
+            <text y="50" className="core-small">{core.under}</text>
+          </g>
+        )}
         <g className="caption" style={{ opacity: 0 }}>
           <text x="46" y={CHAIN_Y - 6}>Ink block</text>
           <text className="number" x="46" y={CHAIN_Y + 24} />

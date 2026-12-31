@@ -71,7 +71,11 @@ export default function Checker({ initial }: { initial?: string }) {
   return (
     <main data-state={wallet ? 'result' : 'start'}>
       <div className="ink">
-        <Blot levels={levels} color={tier?.glow ?? '#7C40FF'} label={wallet && !loading ? `Ink blot with one arm for each of ${times(wallet.activeWeeks, 'active week')}` : undefined} />
+        <Blot
+          levels={levels} color={tier?.glow ?? '#7C40FF'}
+          core={wallet?.txs && !wallet.isContract && !loading ? coreOf(wallet) : null}
+          label={wallet && !loading ? `Ink blot with one arm for each of ${times(wallet.activeWeeks, 'active week')}` : undefined}
+        />
       </div>
       <div className="words" aria-live="polite" aria-busy={loading}>
         {wallet ? <Result w={wallet} /> : (
@@ -90,25 +94,44 @@ export default function Checker({ initial }: { initial?: string }) {
   );
 }
 
-/** The whole year, day by day, and what it adds up to. */
+/** The rank sits in the middle of the ink. */
+function coreOf(w: WalletYear) {
+  if (!w.rank || !w.total) return { small: 'Your rank', big: 'Soon', under: 'still counting', color: '#FFFFFF' };
+  const tier = tierOf(w.rank, w.total);
+  const dark = tier.name === 'Tide' || tier.name === 'Shallows';
+  return { small: 'Top', big: `${topPercent(w.rank, w.total)}%`, under: `#${n(w.rank)}`, color: dark ? '#FFFFFF' : '#120B1C' };
+}
+
+/** One series of amounts, hanging down like drips. The longest is lit and labelled; every drip has its number on hover. */
+function Drips({ title, names, values, color }: { title: string; names: string[]; values: number[]; color: string }) {
+  const max = Math.max(...values);
+  const best = values.indexOf(max);
+  return (
+    <figure className="drips">
+      <h3>{title}</h3>
+      <div className="drip-row">
+        {values.map((v, i) => (
+          <div key={names[i]} className="drip" tabIndex={0} data-best={i === best || undefined} aria-label={`${names[i]}: ${times(v, 'transaction')}`}>
+            <span className="drip-name" aria-hidden>{names[i].slice(0, 3)}</span>
+            <i style={{ height: v ? `max(0.5rem, calc((100% - 3.75rem) * ${(v / max).toFixed(4)}))` : 0, background: i === best ? color : undefined }} />
+            <span className="drip-value" aria-hidden>{n(v)}</span>
+          </div>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** The whole year, day by day. */
 function YearInInk({ w, color }: { w: WalletYear; color: string }) {
   const y = readYear(w.days, w.since);
   const since = w.since ? new Date(w.since * 1000) : null;
-  const facts: [string, string, string?][] = [
-    [n(w.txs), 'Transactions', w.typical ? `A typical Ink wallet sent ${n(w.typical)}` : `About ${n(Math.round(y.perActiveDay * 10) / 10)} on each active day`],
-    [n(y.activeDays), 'Active days', `In ${w.activeWeeks} of 52 weeks${w.activeWeeksBeat ? `, more than ${w.activeWeeksBeat}% of wallets` : ''}`],
-    [times(y.streak, 'day'), 'Longest streak', y.streak > 1 ? 'Without missing one' : 'Never two days running'],
-    [day(dayDate(y.busiestDay.index).getTime()), 'Busiest day', times(y.busiestDay.txs, 'transaction')],
-    [y.busiestMonth.name, 'Busiest month', times(y.busiestMonth.txs, 'transaction')],
-    [`${y.weekday.name}s`, 'Favourite weekday', `${Math.round(y.weekday.share * 100)}% of the year’s transactions`],
-  ];
-  if (since) facts.push([since.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }), 'First time on Ink', since.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })]);
-  facts.push([n(w.lifetime), 'All time on Ink', w.lifetime > w.txs ? `${n(w.lifetime - w.txs)} of them before 2026` : 'All of them in 2026']);
-
   return (
     <section className="year" aria-labelledby="year">
-      <h2 id="year">{y.style.name}</h2>
-      <p className="lede">{y.style.why}</p>
+      <h2 id="year">{w.rank ? y.style.name : 'Day by day'}</h2>
+      <p className="lede">{w.rank ? y.style.why : 'Every day of 2026. The bigger the drop, the busier the day.'}</p>
       <div className="calendar-wrap" tabIndex={0} role="img" aria-label={`Calendar of 2026 with ${times(y.activeDays, 'active day')}. Busiest: ${day(dayDate(y.busiestDay.index).getTime())}, ${times(y.busiestDay.txs, 'transaction')}.`}>
         <svg className="calendar" viewBox={`0 0 ${COLS * 20} 176`} style={{ color }}>
           {MONTHS.map((m, i) => (
@@ -125,14 +148,19 @@ function YearInInk({ w, color }: { w: WalletYear; color: string }) {
           })}
         </svg>
       </div>
-      <dl>
-        {facts.map(([value, label, detail]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd><b>{value}</b>{detail && <span>{detail}</span>}</dd>
+      <div className="detail">
+        <Drips title={`Most ink in ${y.busiestMonth.name}`} names={MONTHS} values={y.months} color={color} />
+        <Drips title={y.weekday.share >= 0.22 ? `${y.weekday.name}s are your day` : 'Any day of the week'} names={WEEKDAYS} values={y.weekdays} color={color} />
+        {since && (
+          <div className="story">
+            <h3>On Ink since</h3>
+            <p className="since" style={{ color }}>{since.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</p>
+            <p>
+              {times(w.lifetime, 'transaction')} in all{w.lifetime > w.txs ? `, ${n(w.lifetime - w.txs)} of them before 2026.` : ', every one of them in 2026.'}
+            </p>
           </div>
-        ))}
-      </dl>
+        )}
+      </div>
     </section>
   );
 }
@@ -155,21 +183,27 @@ function Result({ w }: { w: WalletYear }) {
         <p className="lede">This wallet sent no transactions on Ink in 2026.</p>
       </>
     );
+  const y = readYear(w.days, w.since);
+  const facts: [string, string, string][] = [
+    ['Transactions', n(w.txs), w.typical ? `Typical wallet: ${n(w.typical)}` : `${n(Math.round(y.perActiveDay * 10) / 10)} per active day`],
+    ['Active days', n(y.activeDays), w.activeWeeksBeat ? `${w.activeWeeks} weeks, more than ${w.activeWeeksBeat}%` : `in ${w.activeWeeks} of 52 weeks`],
+    ['Longest streak', times(y.streak, 'day'), y.streak > 1 ? 'in a row' : 'never two running'],
+    ['Busiest day', day(dayDate(y.busiestDay.index).getTime()), times(y.busiestDay.txs, 'transaction')],
+  ];
   return (
     <>
       <p className="who">{short(w.address)}</p>
-      {tier ? (
-        <>
-          <h1 className="tier" style={{ color: tier.glow }}>{tier.name}</h1>
-          <p className="lede"><strong>Top {topPercent(w.rank!, w.total!)}%</strong>, number {n(w.rank!)} of {n(w.total!)} wallets by transactions sent.</p>
-          <Scale rank={w.rank!} total={w.total!} />
-        </>
-      ) : (
-        <>
-          <h1>{times(w.txs, 'transaction')}</h1>
-          <p className="lede">Your rank appears here once every wallet on Ink has been counted.</p>
-        </>
-      )}
+      <h1 className="tier" style={tier ? { color: tier.glow } : undefined} data-long={(tier?.name ?? y.style.name).length > 9 || undefined}>{tier?.name ?? y.style.name}</h1>
+      <p className="lede">{tier ? <>Number <strong>{n(w.rank!)}</strong> of {n(w.total!)} wallets by transactions sent.</> : y.style.why}</p>
+      <dl>
+        {facts.map(([label, value, detail]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd><b>{value}</b><span>{detail}</span></dd>
+          </div>
+        ))}
+      </dl>
+      {tier && <Scale rank={w.rank!} total={w.total!} />}
       <div className="actions">
         <Share w={w} tier={tier?.name} />
       </div>

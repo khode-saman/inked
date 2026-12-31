@@ -35,6 +35,8 @@ export function readYear(days: number[], since: number | null) {
   const year = {
     txs,
     months,
+    // Monday first
+    weekdays: [...weekdays.slice(1), weekdays[0]],
     activeDays,
     streak,
     busiestDay: { index: day.index, txs: day.value },
