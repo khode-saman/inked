@@ -11,7 +11,8 @@ const DIR = process.env.STATE_DIR ?? '.count';
 const STATE = `${DIR}/state.json.gz`;
 const BUDGET = Number(process.env.MINUTES ?? 320) * 60_000;
 const GAP = Number(process.env.GAP_MS ?? 550); // the public Portal allows 20 requests per 10 seconds
-const LANES = 6;
+const WAIT = Number(process.env.WAIT_SCALE ?? 1);
+const LANES = 3; // it is a shared, free service
 const DAYS = 365;
 const DAY = 86_400; // seconds, and blocks: Ink makes one a second
 const START = Date.UTC(2026, 0, 1) / 1000;
@@ -32,8 +33,11 @@ if (JSON.parse(await readFile(OUT, 'utf8')).final) {
 // ------------------------------------------------------------------ portal
 
 let slot = 0;
+let busy = 0; // how many times in a row the Portal has said it is overloaded
+/** Fetches, waiting as long as it takes when the Portal is busy. Null when time runs out first. */
 async function portal(path, init) {
-  for (let attempt = 0; ; attempt++) {
+  for (let attempt = 0; ; ) {
+    if (timeUp()) return null;
     const now = Date.now();
     slot = Math.max(slot + GAP, now);
     await sleep(slot - now);
@@ -41,16 +45,23 @@ async function portal(path, init) {
     try {
       stats.requests++;
       const res = await fetch(PORTAL + path, { ...init, signal: AbortSignal.timeout(180_000) });
-      if (res.ok || res.status === 404) return res;
+      if (res.ok || res.status === 404) {
+        busy = 0;
+        return res;
+      }
       problem = `${res.status} ${(await res.text()).slice(0, 300)}`;
       if (res.status !== 429 && res.status !== 409 && res.status < 500) throw Object.assign(new Error(problem), { fatal: true });
-      const wait = Number(res.headers.get('retry-after'));
-      if (wait) slot = Math.max(slot, Date.now() + wait * 1000);
+      if (res.status === 429 || res.status === 503 || res.status === 529) {
+        const wait = Math.max(Number(res.headers.get('retry-after')) || 0, Math.min(120, 2 ** Math.min(busy, 7)));
+        if (++busy % 10 === 0) console.warn(`Portal busy (${res.status}), waiting ${wait}s`);
+        slot = Math.max(slot, Date.now() + wait * 1000 * WAIT);
+        continue;
+      }
     } catch (e) {
       if (e.fatal) throw e;
       problem ??= String(e.cause ?? e);
     }
-    if (attempt >= 8) throw new Error(`Portal kept failing: ${problem}`);
+    if (++attempt >= 8) throw new Error(`Portal kept failing: ${problem}`);
     await sleep(Math.min(60_000, 1000 * 2 ** attempt));
   }
 }
@@ -58,7 +69,7 @@ async function portal(path, init) {
 /** First block at or after a time, or null if there isn't one yet. */
 async function blockAt(ts) {
   const res = await portal(`/timestamps/${ts}/block`);
-  return res.status === 404 ? null : (await res.json()).block_number;
+  return !res || res.status === 404 ? null : (await res.json()).block_number;
 }
 
 /** Transactions per sender for blocks from..to, or null when the chain hasn't got that far (or time ran out). */
@@ -76,7 +87,7 @@ async function countRange(from, to) {
         transactions: [{}],
       }),
     });
-    if (res.status === 204) return null;
+    if (!res || res.status === 204) return null;
     if (res.status === 404) throw new Error(await res.text());
     const before = next;
     const line = (text) => {
@@ -180,7 +191,6 @@ await Promise.all(
       const day = queue.shift();
       const from = first + day * DAY;
       const senders = await countRange(from, from + DAY - 1).catch((e) => {
-        stop = true;
         console.error(`Day ${day + 1} failed: ${e.message}`);
         process.exitCode = 1;
         return null;
