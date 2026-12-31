@@ -16,7 +16,7 @@ export async function GET() {
   const head = await c.getBlockNumber();
   for (let i = 0; i < 12; i++) {
     const b = await c.getBlock({ blockNumber: head - BigInt(i * 5), includeTransactions: true });
-    for (const t of b.transactions) if (t.nonce > 60 && t.nonce < 3000) senders.push({ a: t.from, n: t.nonce });
+    for (const t of b.transactions) if ((t.nonce ?? 0) > 60 && (t.nonce ?? 0) < 3000) senders.push({ a: t.from, n: t.nonce! });
   }
   const pick = [...new Map(senders.map((s) => [s.a, s])).values()].slice(0, 4);
   const out: unknown[] = [];
