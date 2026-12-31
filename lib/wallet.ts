@@ -20,7 +20,7 @@ const client = createPublicClient({
 });
 
 type Head = { number: number; ts: number };
-const head = async (n?: number): Promise<Head> => {
+export const head = async (n?: number): Promise<Head> => {
   const b = await client.getBlock(n === undefined ? {} : { blockNumber: BigInt(n) });
   return { number: Number(b.number), ts: Number(b.timestamp) };
 };
