@@ -1,25 +1,41 @@
 name: Count 2026 wallets
 on:
   workflow_dispatch:
+    inputs:
+      minutes:
+        description: Stop and save after this many minutes
+        default: '320'
   schedule:
-    - cron: '20 6 1-7 1 *' # first week of January, until the full year is in
+    # Every six hours until the full year is in; after that a run ends in seconds.
+    - cron: '20 */6 31 12 *'
+    - cron: '20 */6 1-7 1 *'
 permissions:
   contents: write
 concurrency: snapshot
 jobs:
   count:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node scripts/snapshot.mjs
+      - uses: actions/cache/restore@v4
+        with:
+          path: .count
+          key: count-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: count-
+      - run: node --max-old-space-size=6000 scripts/count.mjs
         env:
-          DUNE_API_KEY: ${{ secrets.DUNE_API_KEY }}
-      # Committed as you, so Vercel's free plan accepts the deploy on a private repo.
+          MINUTES: ${{ inputs.minutes || '320' }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .count
+          key: count-${{ github.run_id }}-${{ github.run_attempt }}
+      # Committed as you, so Vercel's free plan accepts the deploy.
       - run: |
           git config user.name "${{ github.actor }}"
           git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
           git add data/network-2026.json
-          git diff --cached --quiet || (git commit -m "Update 2026 wallet count" && git push)
+          git diff --cached --quiet || (git commit -m "Update 2026 wallet count" && git pull --rebase && git push)
