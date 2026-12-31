@@ -97,7 +97,7 @@ function YearInInk({ w, color }: { w: WalletYear; color: string }) {
   const since = w.since ? new Date(w.since * 1000) : null;
   const facts: [string, string, string?][] = [
     [n(w.txs), 'Transactions', w.typical ? `A typical Ink wallet sent ${n(w.typical)}` : `About ${n(Math.round(y.perActiveDay * 10) / 10)} on each active day`],
-    [n(y.activeDays), 'Active days', `In ${times(w.activeWeeks, 'week')}${w.activeWeeksBeat ? `, more than ${w.activeWeeksBeat}% of wallets` : ' of 52'}`],
+    [n(y.activeDays), 'Active days', `In ${w.activeWeeks} of 52 weeks${w.activeWeeksBeat ? `, more than ${w.activeWeeksBeat}% of wallets` : ''}`],
     [times(y.streak, 'day'), 'Longest streak', y.streak > 1 ? 'Without missing one' : 'Never two days running'],
     [day(dayDate(y.busiestDay.index).getTime()), 'Busiest day', times(y.busiestDay.txs, 'transaction')],
     [y.busiestMonth.name, 'Busiest month', times(y.busiestMonth.txs, 'transaction')],
