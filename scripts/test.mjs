@@ -5,8 +5,8 @@ import { createPublicClient, createWalletClient, custom, toFunctionSelector } fr
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { ink } from 'viem/chains';
 import { compile } from './compile.mjs';
-import { image, packLevels, tierOf } from '../lib/blot.ts';
-import { blotDomain, blotTypes } from '../lib/nft.ts';
+import { image, packDays, packLevels, tierOf } from '../lib/blot.ts';
+import { blotDomain, blotTypes, forChain } from '../lib/nft.ts';
 
 const hre = createRequire(import.meta.url)('hardhat');
 const { abi, bytecode, size } = compile();
@@ -32,7 +32,17 @@ const fails = (p, name) => assert.rejects(p, (e) => (assert.match(String(e), new
 const rnd = (n) => Math.floor(Math.random() * n);
 const make = (rank, total) => {
   const weeks = Array.from({ length: 52 }, () => (rnd(4) ? rnd(2 ** rnd(12)) : 0));
-  return { levels: packLevels(weeks), txs: BigInt(weeks.reduce((a, b) => a + b)), activeWeeks: weeks.filter(Boolean).length, rank, total };
+  return forChain({
+    levels: packLevels(weeks),
+    calendar: packDays(Array.from({ length: 365 }, () => rnd(5))),
+    txs: rank === 1 ? 1 : rnd(3) ? rnd(3000) : 1000000 + rnd(9) * 1007,
+    since: 1735603200 + rnd(1e7),
+    activeDays: rank === 1 ? 1 : 1 + rnd(364),
+    streak: 1 + rnd(60),
+    activeWeeks: weeks.filter(Boolean).length,
+    rank,
+    total,
+  });
 };
 
 // Same picture, including on either side of every tier boundary
@@ -46,6 +56,7 @@ const s = make(1234, 100000);
 const sig = await sign(alice, s);
 await fails(mint(bob, s, sig), 'BadSignature()'); // someone else's stats
 await fails(mint(alice, { ...s, rank: 1 }, sig), 'BadSignature()'); // inflated rank
+await fails(mint(alice, { ...s, calendar: [0n, ...s.calendar.slice(1)] }, sig), 'BadSignature()'); // altered days
 await fails(mint(alice, s, await sign(alice, s, privateKeyToAccount(generatePrivateKey()))), 'BadSignature()');
 await fails(mint(alice, s, sig, 1n), 'WrongPrice()');
 const r = await mint(alice, s, sig);
@@ -53,8 +64,9 @@ await fails(mint(alice, s, sig), 'AlreadyMinted()');
 assert.equal(await read.readContract({ ...c, functionName: 'ownerOf', args: [1n] }), alice);
 
 const uri = await read.readContract({ ...c, functionName: 'tokenURI', args: [1n] });
+console.log(`tokenURI: ${await read.estimateContractGas({ ...c, functionName: 'tokenURI', args: [1n], account: bob })} gas to read, ${uri.length} characters`);
 const meta = JSON.parse(Buffer.from(uri.split(',')[1], 'base64').toString());
-assert.equal(meta.attributes[0].value, tierOf(1234, 100000).name);
+assert.deepEqual(meta.attributes.map((a) => a.value), [tierOf(1234, 100000).name, s.rank, Number(s.txs), s.activeDays, s.streak, s.activeWeeks, Number(s.since)]);
 assert.equal(Buffer.from(meta.image.split(',')[1], 'base64').toString(), image({ ...s, txs: Number(s.txs) }));
 
 await fails(read.simulateContract({ ...c, functionName: 'setPrice', args: [5n], account: bob }), 'OwnableUnauthorizedAccount(address)');
@@ -66,5 +78,6 @@ await fails(read.simulateContract({ ...c, functionName: 'withdraw', args: [bob],
 await wallet.writeContract({ ...c, functionName: 'withdraw', args: ['0x000000000000000000000000000000000000bEEF'], account: owner });
 assert.equal(await read.getBalance({ address: '0x000000000000000000000000000000000000bEEF' }), 5n);
 
+if (process.env.SAVE_SVG) (await import('node:fs')).writeFileSync(process.env.SAVE_SVG, image({ ...s, txs: Number(s.txs) }));
 console.log(`All passed. Contract ${size} bytes, one mint uses ${r.gasUsed} gas.`);
 process.exit(0);

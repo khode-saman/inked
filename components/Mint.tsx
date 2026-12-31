@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { BaseError, createPublicClient, createWalletClient, custom, formatEther, parseEventLogs, erc721Abi, type Address } from 'viem';
 import { ink } from 'viem/chains';
-import { NFT_ADDRESS, nftAbi, type Voucher } from '@/lib/nft';
+import { NFT_ADDRESS, forChain, nftAbi, type Voucher } from '@/lib/nft';
 import { short } from '@/lib/site';
 import { useWallets, type Wallet } from './useWallets';
 
@@ -73,7 +73,7 @@ export default function Mint({ address, final }: { address: Address; final: bool
         address: nft,
         abi: nftAbi,
         functionName: 'mint',
-        args: [{ ...stats, levels: BigInt(stats.levels), txs: BigInt(stats.txs) }, signature],
+        args: [forChain(stats), signature],
         value: price,
       });
       setStep(price > 0n ? `Confirm ${formatEther(price)} ETH in your wallet…` : 'Confirm in your wallet…');

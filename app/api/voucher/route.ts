@@ -1,6 +1,6 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAddress, statsFor, walletYear } from '@/lib/wallet';
-import { NFT_ADDRESS, blotDomain, blotTypes, type Voucher } from '@/lib/nft';
+import { NFT_ADDRESS, blotDomain, blotTypes, forChain, type Voucher } from '@/lib/nft';
 import { network } from '@/lib/network';
 
 export const maxDuration = 60;
@@ -23,9 +23,9 @@ export async function POST(req: Request) {
       domain: blotDomain(NFT_ADDRESS),
       types: blotTypes,
       primaryType: 'Blot',
-      message: { wallet: address, ...stats, txs: BigInt(stats.txs) },
+      message: { wallet: address, ...forChain(stats) },
     });
-    return Response.json({ stats: { ...stats, levels: stats.levels.toString() }, signature } satisfies Voucher);
+    return Response.json({ stats: { ...stats, levels: String(stats.levels), calendar: stats.calendar.map(String) }, signature } satisfies Voucher);
   } catch (e) {
     console.error('voucher failed', e);
     return fail('Couldn’t prepare your NFT. Wait a few seconds and try again.', 502);

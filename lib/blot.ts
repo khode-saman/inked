@@ -4,7 +4,23 @@ import type { Network } from './network';
 
 export const WEEKS = 52;
 
-export type Stats = { levels: bigint; txs: number; activeWeeks: number; rank: number; total: number };
+export type Stats = {
+  levels: bigint;
+  calendar: readonly bigint[];
+  txs: number;
+  since: number;
+  activeDays: number;
+  streak: number;
+  activeWeeks: number;
+  rank: number;
+  total: number;
+};
+
+/** 365 day shades (0-4), 3 bits each, 85 to a word. */
+export const packDays = (shades: number[]) =>
+  Array.from({ length: 5 }, (_, w) =>
+    shades.slice(w * 85, w * 85 + 85).reduce((acc, v, i) => acc | (BigInt(v) << BigInt(i * 3)), BigInt(0)),
+  );
 
 /** 0-15 per week. The wallet's busiest week is always 15, so every wallet gets a full-sized blot; colour carries the rank. */
 export const weekLevels = (weeks: number[]) => {
@@ -69,7 +85,21 @@ export function blot(levels: number[], color: string, filterId = 'g') {
   return `<filter id="${filterId}" x="-400" y="-400" width="800" height="800" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="9"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 22 -9"/></filter><g fill="${color}" stroke="${color}" stroke-width="19" stroke-linecap="round"><g filter="url(#${filterId})"><circle r="104"/>${arms}</g><g stroke="none">${drops}</g></g>`;
 }
 
+/** The NFT, exactly as the contract draws it. */
 export function image(s: Stats) {
   const tier = tierOf(s.rank, s.total);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><rect width="1000" height="1000" fill="#F4F3F9"/><g transform="translate(500 400)">${blot(unpackLevels(s.levels), tier.color)}</g><g fill="#160F1F" text-anchor="middle" font-family="Plus Jakarta Sans,Arial,sans-serif"><text x="500" y="842" font-size="76" font-weight="800">${tier.name}</text><text x="500" y="896" font-size="32" font-weight="600">Top ${topPercent(s.rank, s.total)}% of Ink wallets in 2026</text><text x="500" y="942" font-size="26">${s.txs} transactions in ${s.activeWeeks} active weeks</text></g></svg>`;
+  const pale = topTenths(s.rank, s.total) > 500;
+  const text = pale ? '#160F1F' : '#F4F3F9';
+  const paths = ['', '', '', '', ''];
+  for (let i = 0; i < 365; i++) {
+    const shade = Number((s.calendar[Math.floor(i / 85)] >> BigInt((i % 85) * 3)) & BigInt(7));
+    const at = i + 3;
+    paths[Math.min(4, shade)] += `M${110 + Math.floor(at / 7) * 15} ${830 + (at % 7) * 15}h0`;
+  }
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><rect width="1000" height="1000" fill="${tier.color}"/><g transform="translate(500 335) scale(.88)">${blot(unpackLevels(s.levels), '#F4F3F9')}</g><g font-family="Plus Jakarta Sans,Arial,sans-serif" text-anchor="middle" font-weight="700">` +
+    `<g fill="${pale ? text : tier.color}"><text x="500" y="303" font-size="30">Top</text><text x="500" y="357" font-size="54" font-weight="800">${topPercent(s.rank, s.total)}%</text><text x="500" y="391" font-size="24">on Ink</text></g>` +
+    `<g fill="${text}"><text x="500" y="738" font-size="84" font-weight="800">${tier.name}</text><text x="500" y="790" font-size="30">${s.txs.toLocaleString('en-US')} transaction${s.txs === 1 ? '' : 's'}, ${s.activeDays} active day${s.activeDays === 1 ? '' : 's'}</text><text x="500" y="974" font-size="24">Inked 2026</text></g></g>` +
+    `<g stroke="${text}" stroke-linecap="round" fill="none"><path opacity=".35" stroke-width="4" d="${paths[0]}"/>${[8, 10, 12, 14].map((w, i) => `<path stroke-width="${w}" d="${paths[i + 1]}"/>`).join('')}</g></svg>`
+  );
 }

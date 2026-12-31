@@ -16,14 +16,20 @@ contract Inked2026 is ERC721, Ownable, EIP712 {
 
     struct Stats {
         uint256 levels; // 52 weeks, 4 bits each, week 0 in the lowest bits
+        uint256[5] calendar; // 365 days, 3 bits each (0-4), 85 days to a word
         uint64 txs;
+        uint64 since; // unix time of the wallet's first transaction on Ink
+        uint16 activeDays;
+        uint16 streak; // most active days in a row
         uint8 activeWeeks;
         uint32 rank;
         uint32 total;
     }
 
     bytes32 private constant TYPEHASH =
-        keccak256("Blot(address wallet,uint256 levels,uint64 txs,uint8 activeWeeks,uint32 rank,uint32 total)");
+        keccak256(
+            "Blot(address wallet,uint256 levels,uint256[5] calendar,uint64 txs,uint64 since,uint16 activeDays,uint16 streak,uint8 activeWeeks,uint32 rank,uint32 total)"
+        );
 
     address public signer;
     uint256 public price;
@@ -52,16 +58,25 @@ contract Inked2026 is ERC721, Ownable, EIP712 {
         if (tokenOf[msg.sender] != 0) revert AlreadyMinted();
         if (msg.value != price) revert WrongPrice();
         if (s.rank == 0 || s.rank > s.total) revert BadStats();
-        bytes32 digest = _hashTypedDataV4(
-            keccak256(abi.encode(TYPEHASH, msg.sender, s.levels, s.txs, s.activeWeeks, s.rank, s.total))
-        );
-        (address who, ECDSA.RecoverError err,) = ECDSA.tryRecover(digest, signature);
+        (address who, ECDSA.RecoverError err,) = ECDSA.tryRecover(_digest(msg.sender, s), signature);
         if (err != ECDSA.RecoverError.NoError || who != signer) revert BadSignature();
 
         id = ++totalSupply;
         tokenOf[msg.sender] = id;
         statsOf[id] = s;
         _mint(msg.sender, id);
+    }
+
+    function _digest(address wallet, Stats calldata s) private view returns (bytes32) {
+        // Every field is static, so two encodings joined together equal one long abi.encode.
+        return _hashTypedDataV4(
+            keccak256(
+                bytes.concat(
+                    abi.encode(TYPEHASH, wallet, s.levels, keccak256(abi.encodePacked(s.calendar)), s.txs, s.since),
+                    abi.encode(s.activeDays, s.streak, s.activeWeeks, s.rank, s.total)
+                )
+            )
+        );
     }
 
     // ---------------------------------------------------------------- owner
@@ -91,7 +106,7 @@ contract Inked2026 is ERC721, Ownable, EIP712 {
         (string memory tier,) = tierOf(s.rank, s.total);
         bytes memory json = abi.encodePacked(
             '{"name":"Inked 2026 #', id.toString(),
-            '","description":"One wallet\'s 2026 on Ink. Each arm is a week and the longest is the busiest. The darker the ink, the higher the wallet ranks by transactions sent.","image":"data:image/svg+xml;base64,',
+            '","description":"One wallet\'s 2026 on Ink, drawn on-chain. Each arm of the blot is a week and each dot below it is a day. The darker the card, the higher the wallet ranks by transactions sent.","image":"data:image/svg+xml;base64,',
             Base64.encode(bytes(image(s))),
             '","attributes":', _attributes(s, tier), "}"
         );
@@ -100,11 +115,19 @@ contract Inked2026 is ERC721, Ownable, EIP712 {
 
     function _attributes(Stats memory s, string memory tier) private pure returns (bytes memory) {
         return abi.encodePacked(
-            '[{"trait_type":"Depth","value":"', tier,
-            '"},{"display_type":"number","trait_type":"Rank","value":', uint256(s.rank).toString(),
-            '},{"display_type":"number","trait_type":"Transactions","value":', uint256(s.txs).toString(),
-            '},{"display_type":"number","trait_type":"Active weeks","value":', uint256(s.activeWeeks).toString(),
-            "}]"
+            '[{"trait_type":"Depth","value":"', tier, '"}',
+            _number("Rank", s.rank),
+            _number("Transactions", s.txs),
+            _number("Active days", s.activeDays),
+            _number("Longest streak", s.streak),
+            _number("Active weeks", s.activeWeeks),
+            ',{"display_type":"date","trait_type":"First time on Ink","value":', uint256(s.since).toString(), "}]"
+        );
+    }
+
+    function _number(string memory name_, uint256 value) private pure returns (bytes memory) {
+        return abi.encodePacked(
+            ',{"display_type":"number","trait_type":"', name_, '","value":', value.toString(), "}"
         );
     }
 
@@ -124,24 +147,65 @@ contract Inked2026 is ERC721, Ownable, EIP712 {
 
     function image(Stats memory s) public pure returns (string memory) {
         (string memory tier, string memory color) = tierOf(s.rank, s.total);
+        // The palest card takes dark text.
+        string memory text = topTenths(s.rank, s.total) > 500 ? "#160F1F" : "#F4F3F9";
         return string(abi.encodePacked(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><rect width="1000" height="1000" fill="#F4F3F9"/><g transform="translate(500 400)">',
-            blot(s.levels, color),
-            '</g><g fill="#160F1F" text-anchor="middle" font-family="Plus Jakarta Sans,Arial,sans-serif"><text x="500" y="842" font-size="76" font-weight="800">',
-            tier,
-            _caption(s),
-            "</text></g></svg>"
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><rect width="1000" height="1000" fill="', color,
+            '"/><g transform="translate(500 335) scale(.88)">',
+            blot(s.levels, "#F4F3F9"),
+            '</g><g font-family="Plus Jakarta Sans,Arial,sans-serif" text-anchor="middle" font-weight="700">',
+            _badge(s, color),
+            _caption(s, tier, text),
+            "</g>",
+            _calendar(s.calendar, text),
+            "</svg>"
         ));
     }
 
-    function _caption(Stats memory s) private pure returns (bytes memory) {
+    function _badge(Stats memory s, string memory color) private pure returns (bytes memory) {
         uint256 t = topTenths(s.rank, s.total);
+        if (t > 500) color = "#160F1F";
         return abi.encodePacked(
-            '</text><text x="500" y="896" font-size="32" font-weight="600">Top ',
+            '<g fill="', color, '"><text x="500" y="303" font-size="30">Top</text><text x="500" y="357" font-size="54" font-weight="800">',
             (t / 10).toString(), ".", (t % 10).toString(),
-            '% of Ink wallets in 2026</text><text x="500" y="942" font-size="26">',
-            uint256(s.txs).toString(), " transactions in ", uint256(s.activeWeeks).toString(), " active weeks"
+            '%</text><text x="500" y="391" font-size="24">on Ink</text></g>'
         );
+    }
+
+    function _caption(Stats memory s, string memory tier, string memory text) private pure returns (bytes memory) {
+        return abi.encodePacked(
+            '<g fill="', text, '"><text x="500" y="738" font-size="84" font-weight="800">', tier,
+            '</text><text x="500" y="790" font-size="30">',
+            _commas(s.txs), s.txs == 1 ? " transaction, " : " transactions, ",
+            uint256(s.activeDays).toString(), s.activeDays == 1 ? " active day" : " active days",
+            '</text><text x="500" y="974" font-size="24">Inked 2026</text></g>'
+        );
+    }
+
+    /// @dev One dot per day, a column per week, Monday on top. Dots of one size share a path.
+    function _calendar(uint256[5] memory days_, string memory color) private pure returns (bytes memory) {
+        bytes[5] memory paths;
+        for (uint256 i; i < 365; ++i) {
+            uint256 shade = (days_[i / 85] >> ((i % 85) * 3)) & 7;
+            if (shade > 4) shade = 4;
+            uint256 at = i + 3; // 1 January 2026 is a Thursday
+            paths[shade] = abi.encodePacked(
+                paths[shade], "M", (110 + (at / 7) * 15).toString(), " ", (830 + (at % 7) * 15).toString(), "h0"
+            );
+        }
+        return abi.encodePacked(
+            '<g stroke="', color, '" stroke-linecap="round" fill="none"><path opacity=".35" stroke-width="4" d="', paths[0],
+            '"/><path stroke-width="8" d="', paths[1],
+            '"/><path stroke-width="10" d="', paths[2],
+            '"/><path stroke-width="12" d="', paths[3],
+            '"/><path stroke-width="14" d="', paths[4], '"/></g>'
+        );
+    }
+
+    function _commas(uint256 n) private pure returns (string memory) {
+        if (n < 1000) return n.toString();
+        uint256 rest = n % 1000;
+        return string.concat(_commas(n / 1000), ",", rest < 100 ? "0" : "", rest < 10 ? "0" : "", rest.toString());
     }
 
     /// @dev Arms and core melt together through a blur + threshold filter; drops sit outside it.

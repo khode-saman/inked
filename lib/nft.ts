@@ -1,4 +1,5 @@
 import { isAddress, type Address } from 'viem';
+import type { Stats } from './blot';
 
 const raw = process.env.NEXT_PUBLIC_NFT_ADDRESS ?? '';
 export const NFT_ADDRESS: Address | null = isAddress(raw) ? raw : null;
@@ -8,7 +9,11 @@ const stats = {
   type: 'tuple',
   components: [
     { name: 'levels', type: 'uint256' },
+    { name: 'calendar', type: 'uint256[5]' },
     { name: 'txs', type: 'uint64' },
+    { name: 'since', type: 'uint64' },
+    { name: 'activeDays', type: 'uint16' },
+    { name: 'streak', type: 'uint16' },
     { name: 'activeWeeks', type: 'uint8' },
     { name: 'rank', type: 'uint32' },
     { name: 'total', type: 'uint32' },
@@ -29,7 +34,11 @@ export const blotTypes = {
   Blot: [
     { name: 'wallet', type: 'address' },
     { name: 'levels', type: 'uint256' },
+    { name: 'calendar', type: 'uint256[5]' },
     { name: 'txs', type: 'uint64' },
+    { name: 'since', type: 'uint64' },
+    { name: 'activeDays', type: 'uint16' },
+    { name: 'streak', type: 'uint16' },
     { name: 'activeWeeks', type: 'uint8' },
     { name: 'rank', type: 'uint32' },
     { name: 'total', type: 'uint32' },
@@ -41,6 +50,16 @@ export const blotDomain = (verifyingContract: Address) =>
 
 /** What a browser sends back to mint(). Numbers that don't fit JSON travel as strings. */
 export type Voucher = {
-  stats: { levels: string; txs: number; activeWeeks: number; rank: number; total: number };
+  stats: Omit<Stats, 'levels' | 'calendar'> & { levels: string; calendar: string[] };
   signature: `0x${string}`;
 };
+
+type Five = readonly [bigint, bigint, bigint, bigint, bigint];
+/** The same stats in the types the contract takes. */
+export const forChain = (s: Omit<Stats, 'levels' | 'calendar'> & { levels: bigint | string; calendar: readonly (bigint | string)[] }) => ({
+  ...s,
+  levels: BigInt(s.levels),
+  calendar: s.calendar.map((x) => BigInt(x)) as unknown as Five,
+  txs: BigInt(s.txs),
+  since: BigInt(s.since),
+});
