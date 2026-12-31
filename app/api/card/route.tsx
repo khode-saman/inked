@@ -47,6 +47,7 @@ export async function GET(req: Request) {
             </div>
           )}
           {address && <div style={{ fontSize: 25, marginTop: 40, color: '#5C479D' }}>{short(address)}</div>}
+          <div style={{ fontSize: 25, marginTop: address ? 6 : 40, color: '#5C479D' }}>@inkonchain  @inkfndhq</div>
         </div>
         <img src={src} width={590} height={630} alt="" style={{ objectFit: 'contain' }} />
       </div>

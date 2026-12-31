@@ -162,8 +162,8 @@ function Share({ w, tier }: { w: WalletYear; tier?: string }) {
   const [copied, setCopied] = useState(false);
   const url = () => `${window.location.origin}/w/${w.address}`;
   const text = tier
-    ? `${tier}. My wallet is in the top ${topPercent(w.rank!, w.total!)}% on Ink in 2026. Where’s yours?`
-    : `I sent ${times(w.txs, 'transaction')} on Ink in 2026. How about you?`;
+    ? `${tier}. My wallet is in the top ${topPercent(w.rank!, w.total!)}% on @inkonchain in 2026. Where’s yours? @inkfndhq`
+    : `I sent ${times(w.txs, 'transaction')} on @inkonchain in 2026. How about you? @inkfndhq`;
   const post = () => window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url())}`, '_blank', 'noopener');
   const copy = async () => {
     try {
