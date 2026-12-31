@@ -1,0 +1,25 @@
+name: Count 2026 wallets
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '20 6 1-7 1 *' # first week of January, until the full year is in
+permissions:
+  contents: write
+concurrency: snapshot
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/snapshot.mjs
+        env:
+          DUNE_API_KEY: ${{ secrets.DUNE_API_KEY }}
+      # Committed as you, so Vercel's free plan accepts the deploy on a private repo.
+      - run: |
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          git add data/network-2026.json
+          git diff --cached --quiet || (git commit -m "Update 2026 wallet count" && git push)
