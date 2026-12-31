@@ -2,12 +2,14 @@ import { createPublicClient, fallback, http, isAddress, getAddress, type Address
 import { ink } from 'viem/chains';
 import { WEEKS, packLevels, rankOf } from './blot';
 import { hasNetwork, network } from './network';
+import { DAYS, median } from './year';
 
 const YEAR_START = Date.UTC(2026, 0, 1) / 1000;
 const YEAR_END = Date.UTC(2027, 0, 1) / 1000;
-const WEEK = 7 * 86400;
+const DAY = 86400;
 // 52 weeks starting 1 January; the last one takes the leftover 31 December.
-const EDGES = Array.from({ length: WEEKS + 1 }, (_, i) => (i === WEEKS ? YEAR_END : YEAR_START + i * WEEK));
+const weekOf = (day: number) => Math.min(WEEKS - 1, Math.floor(day / 7));
+const weekStart = (week: number) => (week === WEEKS ? DAYS : week * 7);
 
 const urls = process.env.INK_RPC_URL ? [process.env.INK_RPC_URL] : [];
 const client = createPublicClient({
@@ -50,25 +52,47 @@ async function lastBlockBefore(t: number, latest: Head) {
   return lo;
 }
 
-async function edgeBlocks(latest: Head) {
-  const past = EDGES.filter((t) => t <= latest.ts);
-  const first = await lastBlockBefore(past[0], latest);
-  const last = await lastBlockBefore(past[past.length - 1], latest);
-  const steady = last - first === past[past.length - 1] - past[0];
-  const blocks: number[] = [];
-  for (const t of past) blocks.push(steady ? first + (t - past[0]) : await lastBlockBefore(t, latest));
-  // Before the year closes, the current week ends at the newest block.
-  if (past.length < EDGES.length) blocks.push(latest.number);
-  return blocks;
+/** Gives the last block before each day of 2026 began. Days still to come get the newest block. */
+async function calendar(latest: Head) {
+  const at = (day: number) => YEAR_START + day * DAY;
+  const today = Math.min(DAYS, Math.floor((latest.ts - YEAR_START) / DAY));
+  const first = await lastBlockBefore(YEAR_START, latest);
+  const steady = (await lastBlockBefore(at(today), latest)) - first === today * DAY;
+  return async (day: number) => {
+    if (at(day) > latest.ts) return latest.number;
+    return steady ? first + day * DAY : lastBlockBefore(at(day), latest);
+  };
 }
+
+/** The day an account first sent something, for accounts older than 2026. Narrows 20 ways at a time. */
+async function firstSeen(address: Address, before: number) {
+  let lo = 0;
+  let hi = before; // sent nothing by lo, something by hi
+  while (hi - lo > 1) {
+    const step = (hi - lo) / 20;
+    const marks = Array.from({ length: 19 }, (_, i) => Math.floor(lo + step * (i + 1)));
+    const counts = await Promise.all(marks.map((b) => sent(address, b)));
+    const i = counts.findIndex((n) => n > 0);
+    if (i === -1) lo = marks[18];
+    else {
+      hi = marks[i];
+      if (i > 0) lo = marks[i - 1];
+    }
+  }
+  return (await head(hi)).ts;
+}
+
+const sent = (address: Address, block: number) => client.getTransactionCount({ address, blockNumber: BigInt(block) });
 
 export type WalletYear = {
   address: Address;
   weeks: number[]; // transactions sent per week
+  days: number[]; // and per day
   txs: number;
+  lifetime: number; // ever sent on Ink
+  since: number | null; // unix time of its first transaction on Ink
+  typical: number | null; // the median wallet's count for 2026
   activeWeeks: number;
-  streak: number;
-  busiest: { week: number; txs: number } | null;
   isContract: boolean;
   rank: number | null;
   total: number | null;
@@ -83,22 +107,25 @@ export const parseAddress = (raw: string): Address | null =>
 /** An account's nonce counts every transaction it has sent, so the change over a week is that week's activity. */
 export async function walletYear(address: Address): Promise<WalletYear> {
   const latest = await head();
-  const blocks = await edgeBlocks(latest);
-  const [code, ...nonces] = await Promise.all([
+  const blockOf = await calendar(latest);
+  const edges = Array.from({ length: WEEKS + 1 }, (_, w) => weekStart(w));
+  const [code, ...counts] = await Promise.all([
     client.getCode({ address }),
-    ...blocks.map((b) => client.getTransactionCount({ address, blockNumber: BigInt(b) })),
+    ...edges.map(async (day) => sent(address, await blockOf(day))),
   ]);
+  const weeks = Array.from({ length: WEEKS }, (_, i) => Math.max(0, counts[i + 1] - counts[i]));
 
-  const weeks = Array.from({ length: WEEKS }, (_, i) => Math.max(0, (nonces[i + 1] ?? 0) - (nonces[i] ?? 0)));
+  // Look inside the weeks that had anything in them.
+  const at = new Map(edges.map((day, i) => [day, counts[i]]));
+  const inside = Array.from({ length: DAYS }, (_, d) => d).filter((d) => !at.has(d) && weeks[weekOf(d)] > 0);
+  const found = await Promise.all(inside.map(async (d) => sent(address, await blockOf(d))));
+  inside.forEach((d, i) => at.set(d, found[i]));
+  const days = Array.from({ length: DAYS }, (_, d) => (weeks[weekOf(d)] ? Math.max(0, at.get(d + 1)! - at.get(d)!) : 0));
+  const firstDay = days.findIndex((n) => n > 0);
+  const since = counts[0] > 0 ? await firstSeen(address, await blockOf(0)) : firstDay >= 0 ? YEAR_START + firstDay * DAY : null;
+
   const txs = weeks.reduce((a, b) => a + b, 0);
   const activeWeeks = weeks.filter(Boolean).length;
-  let streak = 0;
-  let run = 0;
-  for (const n of weeks) {
-    run = n ? run + 1 : 0;
-    streak = Math.max(streak, run);
-  }
-  const top = Math.max(...weeks);
   // 0xef0100… marks an ordinary account with an EIP-7702 delegation.
   const isContract = !!code && code !== '0x' && !code.startsWith('0xef0100');
   const ranked = hasNetwork && txs > 0 && !isContract ? rankOf(txs, network.txs) : null;
@@ -108,10 +135,12 @@ export async function walletYear(address: Address): Promise<WalletYear> {
   return {
     address,
     weeks,
+    days,
     txs,
+    lifetime: counts[WEEKS],
+    since,
+    typical: hasNetwork ? median(network.txs) : null,
     activeWeeks,
-    streak,
-    busiest: top ? { week: weeks.indexOf(top), txs: top } : null,
     isContract,
     rank: ranked?.rank ?? null,
     total: ranked?.total ?? null,
