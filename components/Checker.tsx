@@ -1,9 +1,10 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { WalletYear } from '@/lib/wallet';
 import { TIERS, tierOf, topPercent, topTenths, weekLevels } from '@/lib/blot';
 import { dayDate, readYear, shade, cell, COLS, MONTHS } from '@/lib/year';
-import { SAMPLE, short } from '@/lib/site';
+import { SAMPLE } from '@/lib/site';
+import { toToken } from '@/lib/share';
 import Blot from './Blot';
 
 const EMPTY = SAMPLE.map(() => 0);
@@ -12,10 +13,10 @@ const times = (x: number, one: string) => `${n(x)} ${one}${x === 1 ? '' : 's'}`;
 const day = (ms: number, year?: boolean) =>
   new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC', ...(year && { year: 'numeric' }) });
 
-export default function Checker({ initial }: { initial?: string }) {
+export default function Checker({ shared }: { shared?: string }) {
   const [input, setInput] = useState('');
   const [wallet, setWallet] = useState<WalletYear | null>(null);
-  const [loading, setLoading] = useState(!!initial);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
 
@@ -30,7 +31,8 @@ export default function Checker({ initial }: { initial?: string }) {
       if (!res.ok) throw new Error(body.error);
       setWallet(body);
       setInput('');
-      window.history.replaceState(null, '', `/w/${body.address}`);
+      // The address never goes in the address bar, where it could be copied by accident.
+      window.history.replaceState(null, '', '/');
     } catch (e) {
       if (id !== latest.current) return;
       setError(e instanceof TypeError || e instanceof SyntaxError ? 'Couldn’t reach the server. Check your connection and try again.' : (e as Error).message);
@@ -38,10 +40,6 @@ export default function Checker({ initial }: { initial?: string }) {
       if (id === latest.current) setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (initial) look(initial);
-  }, [initial, look]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,6 +49,7 @@ export default function Checker({ initial }: { initial?: string }) {
   };
 
   const tier = wallet?.rank && wallet.total ? tierOf(wallet.rank, wallet.total) : null;
+  const visiting = !!shared && !wallet && !loading;
   const levels = loading ? EMPTY : wallet ? weekLevels(wallet.weeks) : SAMPLE;
 
   const form = (
@@ -71,16 +70,17 @@ export default function Checker({ initial }: { initial?: string }) {
   return (
     <main data-state={wallet ? 'result' : 'start'}>
       <div className="ink">
-        <Blot
+        {visiting && <img className="card" src={`/api/card?s=${shared}`} width={1200} height={630} alt="The shared wallet’s 2026 on Ink" />}
+        {!visiting && <Blot
           levels={levels} color={tier?.glow ?? '#7C40FF'}
           core={wallet?.txs && !wallet.isContract && !loading ? coreOf(wallet) : null}
           label={wallet && !loading ? `Ink blot with one arm for each of ${times(wallet.activeWeeks, 'active week')}` : undefined}
-        />
+        />}
       </div>
       <div className="words" aria-live="polite" aria-busy={loading}>
-        {wallet ? <Result w={wallet} /> : (
+        {wallet ? <Result key={wallet.address} w={wallet} /> : (
           <>
-            <h1>How much ink did you spill in 2026?</h1>
+            <h1>{shared ? 'That’s their year. How much ink did you spill?' : 'How much ink did you spill in 2026?'}</h1>
             <p className="lede">Enter a wallet to see where it stands among every wallet on Ink this year.</p>
           </>
         )}
@@ -165,12 +165,22 @@ function YearInInk({ w, color }: { w: WalletYear; color: string }) {
   );
 }
 
+/** Hidden until asked for, so a screenshot doesn't give the wallet away. */
+function Who({ address }: { address: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <p className="who">
+      {open ? <span>{address}</span> : 'Address hidden'} <button onClick={() => setOpen((x) => !x)}>{open ? 'Hide' : 'Show'}</button>
+    </p>
+  );
+}
+
 function Result({ w }: { w: WalletYear }) {
   const tier = w.rank && w.total ? tierOf(w.rank, w.total) : null;
   if (w.isContract)
     return (
       <>
-        <p className="who">{short(w.address)}</p>
+        <Who address={w.address} />
         <h1>That’s a contract</h1>
         <p className="lede">Only ordinary wallets are ranked. Smart accounts send through other wallets, so their activity can’t be counted the same way.</p>
       </>
@@ -178,7 +188,7 @@ function Result({ w }: { w: WalletYear }) {
   if (!w.txs)
     return (
       <>
-        <p className="who">{short(w.address)}</p>
+        <Who address={w.address} />
         <h1>Still dry</h1>
         <p className="lede">This wallet sent no transactions on Ink in 2026.</p>
       </>
@@ -192,7 +202,7 @@ function Result({ w }: { w: WalletYear }) {
   ];
   return (
     <>
-      <p className="who">{short(w.address)}</p>
+      <Who address={w.address} />
       <h1 className="tier" style={tier ? { color: tier.glow } : undefined} data-long={(tier?.name ?? y.style.name).length > 9 || undefined}>{tier?.name ?? y.style.name}</h1>
       <p className="lede">{tier ? <>Number <strong>{n(w.rank!)}</strong> of {n(w.total!)} wallets by transactions sent.</> : y.style.why}</p>
       <dl>
@@ -231,7 +241,8 @@ function Scale({ rank, total }: { rank: number; total: number }) {
 
 function Share({ w, tier }: { w: WalletYear; tier?: string }) {
   const [copied, setCopied] = useState(false);
-  const url = () => `${window.location.origin}/w/${w.address}`;
+  const token = toToken(w);
+  const url = () => `${window.location.origin}/s/${token}`;
   const text = tier
     ? `${tier}. My wallet is in the top ${topPercent(w.rank!, w.total!)}% on @inkonchain in 2026. Where’s yours? @inkfndhq`
     : `I sent ${times(w.txs, 'transaction')} on @inkonchain in 2026. How about you? @inkfndhq`;
@@ -249,7 +260,7 @@ function Share({ w, tier }: { w: WalletYear; tier?: string }) {
     <div className="share">
       <button className="secondary" onClick={post}>Post on X</button>
       <button className="secondary" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
-      <a className="secondary" href={`/api/card?address=${w.address}&download`} download="inked-2026.png">Save image</a>
+      <a className="secondary" href={`/api/card?s=${token}&download`} download="inked-2026.png">Save image</a>
     </div>
   );
 }

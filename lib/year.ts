@@ -49,6 +49,9 @@ export function readYear(days: number[], since: number | null) {
   return { ...year, style: styleOf(year, days) };
 }
 
+/** Order matters: shared links store the position. Only add at the end. */
+export const STYLES = ['Single drop', 'One big splash', 'Steady drip', 'Weekend ink', 'Long stroke', 'Fresh ink', 'Loose strokes'];
+
 function styleOf(y: { txs: number; activeDays: number; streak: number; weekend: number; isNew: boolean; busiestDay: { txs: number } }, days: number[]) {
   const activeWeeks = new Set(days.flatMap((n, i) => (n ? [Math.min(51, Math.floor(i / 7))] : []))).size;
   if (y.txs === 1) return { name: 'Single drop', why: 'One transaction, all year.' };
