@@ -46,3 +46,11 @@
 npm install
 npm run dev
 ```
+
+<div dir="rtl">
+
+## مجوز
+
+کد با مجوز [MIT](LICENSE) منتشر شده است. فونت‌های پوشهٔ `assets` مجوز خودشان را دارند (SIL Open Font License).
+
+</div>
